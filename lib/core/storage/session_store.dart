@@ -31,9 +31,7 @@ class SessionStore {
 
   static Future<SessionStore> create() async {
     final prefs = await SharedPreferences.getInstance();
-    const secure = FlutterSecureStorage(
-      aOptions: AndroidOptions(encryptedSharedPreferences: true),
-    );
+    const secure = FlutterSecureStorage();
     final store = SessionStore(prefs, secure);
     await store._loadSecrets();
     return store;

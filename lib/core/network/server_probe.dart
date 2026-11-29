@@ -112,7 +112,16 @@ abstract final class ServerProbe {
     final local = baseUrl.startsWith('http://');
     final id = (cfClientId ?? '').trim();
     final secret = (cfClientSecret ?? '').trim();
-    final hasCfToken = id.isNotEmpty && secret.isNotEmpty;
+
+    final targetUri = Uri.tryParse(baseUrl);
+    final isHttps = targetUri != null && targetUri.scheme == 'https';
+    final defaultHost = Uri.tryParse(AppConfig.defaultServerUrl)?.host.toLowerCase();
+    final isDefaultServer = targetUri != null && targetUri.host.toLowerCase() == defaultHost;
+    final isCustomToken = id.isNotEmpty && id != AppConfig.defaultCfAccessClientId.trim();
+    // Trava de segurança: credenciais Cloudflare só podem trafegar via HTTPS para o servidor oficial
+    // ou se o usuário configurou credenciais customizadas explicitamente via HTTPS.
+    final canSendCfToken = isHttps && (isCustomToken || isDefaultServer);
+    final hasCfToken = canSendCfToken && id.isNotEmpty && secret.isNotEmpty;
     final sw = Stopwatch()..start();
     try {
       final res = await c
@@ -146,22 +155,26 @@ abstract final class ServerProbe {
     }
   }
 
-  static bool _isCloudflareAccessBlock(http.Response res) {
+  /// Inspeciona se a resposta HTTP é um bloqueio ou redirecionamento do Cloudflare Zero Trust.
+  static bool isCloudflareAccessResponse(http.Response res) {
     final loc = (res.headers['location'] ?? '').toLowerCase();
     if (loc.contains('/cdn-cgi/access/login') || loc.contains('.cloudflareaccess.com')) {
       return true;
     }
-    try {
-      final raw = utf8.decode(res.bodyBytes, allowMalformed: true).toLowerCase();
-      if (raw.contains('cloudflareaccess.com') ||
-          raw.contains('/cdn-cgi/access/') ||
-          raw.contains('cf-access-domain') ||
-          raw.contains('cloudflare access')) {
-        return true;
-      }
-    } catch (_) {}
+    final ct = (res.headers['content-type'] ?? '').toLowerCase();
+    if (ct.contains('text/html') || res.statusCode == 403 || res.statusCode == 302) {
+      try {
+        final raw = utf8.decode(res.bodyBytes, allowMalformed: true).toLowerCase();
+        return raw.contains('cloudflareaccess.com') ||
+            raw.contains('/cdn-cgi/access/') ||
+            raw.contains('cf-access-domain') ||
+            raw.contains('cloudflare access');
+      } catch (_) {}
+    }
     return false;
   }
+
+  static bool _isCloudflareAccessBlock(http.Response res) => isCloudflareAccessResponse(res);
 
   static ProbeResult _classify(String url, http.Response res, Duration elapsed, {bool hasCfToken = false}) {
     final code = res.statusCode;

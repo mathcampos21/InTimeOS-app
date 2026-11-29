@@ -29,72 +29,77 @@ class SettingsPage extends StatelessWidget {
     final auth = context.read<AuthState>();
     final idCtrl = TextEditingController(text: auth.cfAccessClientId);
     final secretCtrl = TextEditingController(text: auth.cfAccessClientSecret);
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheet) => Padding(
-        padding: EdgeInsets.fromLTRB(Gaps.xl, 0, Gaps.xl, Gaps.sheetBottom(sheet) + Gaps.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Cloudflare Access (Service Token)', style: sheet.text.titleLarge),
-            const SizedBox(height: Gaps.xs),
-            Text(
-              'Informe o Client ID e o Client Secret gerados no painel Cloudflare Zero Trust para que o app atravesse a tela de validação por e-mail.',
-              style: sheet.text.bodySmall,
-            ),
-            const SizedBox(height: Gaps.lg),
-            AppTextField(
-              controller: idCtrl,
-              label: 'CF-Access-Client-Id',
-              hint: 'xxxx.access',
-              icon: Icons.badge_outlined,
-            ),
-            const SizedBox(height: Gaps.md),
-            AppTextField(
-              controller: secretCtrl,
-              label: 'CF-Access-Client-Secret',
-              icon: Icons.key_outlined,
-              obscure: true,
-              textInputAction: TextInputAction.done,
-            ),
-            const SizedBox(height: Gaps.xl),
-            Row(
-              children: [
-                if (auth.hasCfAccessToken) ...[
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (sheet) => Padding(
+          padding: EdgeInsets.fromLTRB(Gaps.xl, 0, Gaps.xl, Gaps.sheetBottom(sheet) + Gaps.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Cloudflare Access (Service Token)', style: sheet.text.titleLarge),
+              const SizedBox(height: Gaps.xs),
+              Text(
+                'Informe o Client ID e o Client Secret gerados no painel Cloudflare Zero Trust para que o app atravesse a tela de validação por e-mail.',
+                style: sheet.text.bodySmall,
+              ),
+              const SizedBox(height: Gaps.lg),
+              AppTextField(
+                controller: idCtrl,
+                label: 'CF-Access-Client-Id',
+                hint: 'xxxx.access',
+                icon: Icons.badge_outlined,
+              ),
+              const SizedBox(height: Gaps.md),
+              AppTextField(
+                controller: secretCtrl,
+                label: 'CF-Access-Client-Secret',
+                icon: Icons.key_outlined,
+                obscure: true,
+                textInputAction: TextInputAction.done,
+              ),
+              const SizedBox(height: Gaps.xl),
+              Row(
+                children: [
+                  if (auth.hasCfAccessToken) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          await auth.setCfAccessCredentials(clientId: '', clientSecret: '');
+                          if (sheet.mounted) Navigator.pop(sheet);
+                          if (context.mounted) Toast.info(context, 'Service Token removido.');
+                        },
+                        child: const Text('Remover'),
+                      ),
+                    ),
+                    const SizedBox(width: Gaps.md),
+                  ],
                   Expanded(
-                    child: OutlinedButton(
+                    child: FilledButton(
                       onPressed: () async {
-                        await auth.setCfAccessCredentials(clientId: '', clientSecret: '');
+                        await auth.setCfAccessCredentials(
+                          clientId: idCtrl.text,
+                          clientSecret: secretCtrl.text,
+                        );
                         if (sheet.mounted) Navigator.pop(sheet);
-                        if (context.mounted) Toast.info(context, 'Service Token removido.');
+                        if (context.mounted) Toast.success(context, 'Service Token salvo.');
                       },
-                      child: const Text('Remover'),
+                      child: const Text('Salvar'),
                     ),
                   ),
-                  const SizedBox(width: Gaps.md),
                 ],
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () async {
-                      await auth.setCfAccessCredentials(
-                        clientId: idCtrl.text,
-                        clientSecret: secretCtrl.text,
-                      );
-                      if (sheet.mounted) Navigator.pop(sheet);
-                      if (context.mounted) Toast.success(context, 'Service Token salvo.');
-                    },
-                    child: const Text('Salvar'),
-                  ),
-                ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      idCtrl.dispose();
+      secretCtrl.dispose();
+    }
   }
 
   @override

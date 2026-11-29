@@ -109,6 +109,8 @@ class OrdemServico {
     this.servicos = const [],
     this.anexos = const [],
     this.anotacoes = const [],
+    this.equipamentoId,
+    this.equipamentoNome,
   });
 
   final int id;
@@ -139,6 +141,8 @@ class OrdemServico {
   final List<OsItem> servicos;
   final List<Anexo> anexos;
   final List<Anotacao> anotacoes;
+  final int? equipamentoId;
+  final String? equipamentoNome;
 
   /// Soma de produtos + serviços, sem desconto.
   double get subtotal => totalProdutos + totalServicos;
@@ -197,6 +201,12 @@ class OrdemServico {
       servicos: servicos,
       anexos: list('anexos', Anexo.fromJson),
       anotacoes: list('anotacoes', Anotacao.fromJson),
+      equipamentoId: j['equipamento'] is Map
+          ? asInt((j['equipamento'] as Map)['idEquipamentos'])
+          : (j['equipamentos_id'] != null ? asInt(j['equipamentos_id']) : null),
+      equipamentoNome: j['equipamento'] is Map
+          ? asString((j['equipamento'] as Map)['equipamento'])
+          : null,
     );
   }
 }
@@ -214,6 +224,7 @@ class OsInput {
     this.observacoes = '',
     this.laudoTecnico = '',
     this.garantia = '',
+    this.equipamentoId,
   });
 
   final int clienteId;
@@ -226,6 +237,7 @@ class OsInput {
   final String observacoes;
   final String laudoTecnico;
   final String garantia;
+  final int? equipamentoId;
 
   Map<String, dynamic> toJson() => {
         'clientes_id': clienteId,
@@ -239,5 +251,6 @@ class OsInput {
         'observacoes': observacoes,
         'laudoTecnico': laudoTecnico,
         'garantia': garantia,
+        if (equipamentoId != null) 'equipamentos_id': equipamentoId,
       };
 }

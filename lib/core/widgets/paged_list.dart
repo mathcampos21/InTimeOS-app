@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../config/app_config.dart';
 import '../theme/app_theme.dart';
 import 'states.dart';
 
@@ -9,7 +10,7 @@ typedef PageFetcher<T> = Future<List<T>> Function(int page, String search);
 
 /// Controla paginação, busca e recarga de uma lista remota.
 class PagedController<T> extends ChangeNotifier {
-  PagedController({required this.fetch, this.pageSize = 10, this.firstPage = 0});
+  PagedController({required this.fetch, this.pageSize = AppConfig.pageSize, this.firstPage = 0});
 
   final PageFetcher<T> fetch;
 

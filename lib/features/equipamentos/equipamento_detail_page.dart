@@ -47,6 +47,7 @@ class _EquipamentoDetailPageState extends State<EquipamentoDetailPage> {
                       MaterialPageRoute(
                         builder: (_) => OsFormPage(
                           clienteId: e.clienteId,
+                          clienteNome: e.nomeCliente,
                           equipamentoId: e.id,
                         ),
                       ),
@@ -229,15 +230,11 @@ class _EquipamentoDetailPageState extends State<EquipamentoDetailPage> {
             message: 'Este equipamento ainda não possui ordens de serviço cadastradas.',
           )
         else
-          for (final item in osList)
-            if (item is Map)
-              Builder(builder: (context) {
-                final os = OrdemServico.fromJson(Map<String, dynamic>.from(item));
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: Gaps.sm),
-                  child: OsCard(os: os),
-                );
-              }),
+          for (final os in osList)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Gaps.sm),
+              child: OsCard(os: os),
+            ),
       ],
     );
   }

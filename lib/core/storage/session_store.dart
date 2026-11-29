@@ -1,17 +1,22 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 
 /// Persistência local da sessão e preferências do usuário.
+/// Utiliza FlutterSecureStorage para tokens/segredos e SharedPreferences para preferências não sensíveis.
 class SessionStore {
-  SessionStore(this._prefs);
+  SessionStore(this._prefs, this._secure);
 
   final SharedPreferences _prefs;
+  final FlutterSecureStorage _secure;
 
-  static Future<SessionStore> create() async =>
-      SessionStore(await SharedPreferences.getInstance());
+  String? _accessToken;
+  String? _refreshToken;
+  String? _cfClientId;
+  String? _cfClientSecret;
 
   static const _kBaseUrl = 'baseURL';
   static const _kAccess = 'access_token';
@@ -24,20 +29,56 @@ class SessionStore {
   static const _kCfClientSecret = 'cf_access_client_secret';
   static const _kCachePrefix = 'cache::';
 
+  static Future<SessionStore> create() async {
+    final prefs = await SharedPreferences.getInstance();
+    const secure = FlutterSecureStorage(
+      aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    );
+    final store = SessionStore(prefs, secure);
+    await store._loadSecrets();
+    return store;
+  }
+
+  /// Carrega tokens do SecureStorage com migração transparente do SharedPreferences
+  /// e recuperação resiliente em caso de corrupção do Android Keystore.
+  Future<void> _loadSecrets() async {
+    try {
+      // 1. Migração transparente de versões anteriores (SharedPreferences -> SecureStorage)
+      for (final key in [_kAccess, _kRefresh, _kCfClientId, _kCfClientSecret]) {
+        final legacy = _prefs.getString(key);
+        if (legacy != null && legacy.isNotEmpty) {
+          await _secure.write(key: key, value: legacy);
+          await _prefs.remove(key);
+        }
+      }
+      // 2. Hidratação em memória
+      _accessToken = await _secure.read(key: _kAccess);
+      _refreshToken = await _secure.read(key: _kRefresh);
+      _cfClientId = await _secure.read(key: _kCfClientId);
+      _cfClientSecret = await _secure.read(key: _kCfClientSecret);
+    } catch (_) {
+      // Se o Keystore do Android corromper (ex: restore de backup), limpa o cofre sem crashar o app
+      try {
+        await _secure.deleteAll();
+      } catch (_) {}
+      _accessToken = null;
+      _refreshToken = null;
+      _cfClientId = null;
+      _cfClientSecret = null;
+    }
+  }
+
   String? get baseUrl => _prefs.getString(_kBaseUrl);
   Future<void> setBaseUrl(String value) => _prefs.setString(_kBaseUrl, value);
 
-  String get cfAccessClientId {
-    final stored = _prefs.getString(_kCfClientId);
-    if (stored != null && stored.trim().isNotEmpty) return stored.trim();
-    return AppConfig.defaultCfAccessClientId.trim();
-  }
+  bool get hasCustomCfAccessCredentials =>
+      (_cfClientId ?? '').trim().isNotEmpty && (_cfClientSecret ?? '').trim().isNotEmpty;
 
-  String get cfAccessClientSecret {
-    final stored = _prefs.getString(_kCfClientSecret);
-    if (stored != null && stored.trim().isNotEmpty) return stored.trim();
-    return AppConfig.defaultCfAccessClientSecret.trim();
-  }
+  String get cfAccessClientId =>
+      hasCustomCfAccessCredentials ? _cfClientId!.trim() : AppConfig.defaultCfAccessClientId.trim();
+
+  String get cfAccessClientSecret =>
+      hasCustomCfAccessCredentials ? _cfClientSecret!.trim() : AppConfig.defaultCfAccessClientSecret.trim();
 
   bool get hasCfAccessToken =>
       cfAccessClientId.isNotEmpty && cfAccessClientSecret.isNotEmpty;
@@ -46,22 +87,28 @@ class SessionStore {
     final id = clientId.trim();
     final secret = clientSecret.trim();
     if (id.isEmpty && secret.isEmpty) {
-      await _prefs.remove(_kCfClientId);
-      await _prefs.remove(_kCfClientSecret);
+      _cfClientId = null;
+      _cfClientSecret = null;
+      await _secure.delete(key: _kCfClientId);
+      await _secure.delete(key: _kCfClientSecret);
     } else {
-      await _prefs.setString(_kCfClientId, id);
-      await _prefs.setString(_kCfClientSecret, secret);
+      _cfClientId = id;
+      _cfClientSecret = secret;
+      await _secure.write(key: _kCfClientId, value: id);
+      await _secure.write(key: _kCfClientSecret, value: secret);
     }
   }
 
-  String? get accessToken => _prefs.getString(_kAccess);
-  String? get refreshToken => _prefs.getString(_kRefresh);
-  bool get hasSession => (accessToken ?? '').isNotEmpty;
+  String? get accessToken => _accessToken;
+  String? get refreshToken => _refreshToken;
+  bool get hasSession => (_accessToken ?? '').isNotEmpty;
 
   Future<void> saveTokens({required String access, String? refresh}) async {
-    await _prefs.setString(_kAccess, access);
+    _accessToken = access;
+    await _secure.write(key: _kAccess, value: access);
     if (refresh != null && refresh.isNotEmpty) {
-      await _prefs.setString(_kRefresh, refresh);
+      _refreshToken = refresh;
+      await _secure.write(key: _kRefresh, value: refresh);
     }
   }
 
@@ -89,8 +136,12 @@ class SessionStore {
 
   /// Encerra a sessão mantendo URL do servidor, último e-mail e tema.
   Future<void> clearSession() async {
-    await _prefs.remove(_kAccess);
-    await _prefs.remove(_kRefresh);
+    _accessToken = null;
+    _refreshToken = null;
+    try {
+      await _secure.delete(key: _kAccess);
+      await _secure.delete(key: _kRefresh);
+    } catch (_) {}
     await _prefs.remove(_kPermissions);
     await clearCache();
   }
@@ -108,8 +159,8 @@ class SessionStore {
   }
 
   Future<void> clearCache() async {
-    final keys = _prefs.getKeys().where((k) => k.startsWith(_kCachePrefix));
-    for (final k in keys.toList()) {
+    final keys = _prefs.getKeys().where((k) => k.startsWith(_kCachePrefix)).toList();
+    for (final k in keys) {
       await _prefs.remove(k);
     }
   }

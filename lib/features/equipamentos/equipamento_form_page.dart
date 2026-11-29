@@ -62,10 +62,16 @@ class _EquipamentoFormPageState extends State<EquipamentoFormPage> {
 
   Future<void> _selectCliente() async {
     final repo = context.read<ClientesRepository>();
-    final selecionado = await showModalBottomSheet<Cliente>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => _ClienteSelectorSheet(repo: repo),
+    final selecionado = await showSearchPicker<Cliente>(
+      context,
+      title: 'Selecionar cliente',
+      hint: 'Buscar cliente',
+      fetch: (s) => repo.list(search: s),
+      itemBuilder: (context, c) => ListTile(
+        leading: InitialsAvatar(c.nome, size: 38),
+        title: Text(c.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text([c.phone, c.documento].where((s) => s.isNotEmpty).join(' · ')),
+      ),
     );
     if (selecionado != null && mounted) {
       setState(() {
@@ -236,79 +242,6 @@ class _EquipamentoFormPageState extends State<EquipamentoFormPage> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ClienteSelectorSheet extends StatefulWidget {
-  const _ClienteSelectorSheet({required this.repo});
-  final ClientesRepository repo;
-
-  @override
-  State<_ClienteSelectorSheet> createState() => _ClienteSelectorSheetState();
-}
-
-class _ClienteSelectorSheetState extends State<_ClienteSelectorSheet> {
-  String _search = '';
-  late Future<List<Cliente>> _future = widget.repo.list(search: '');
-
-  void _onSearch(String text) {
-    setState(() {
-      _search = text;
-      _future = widget.repo.list(search: text);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
-      padding: const EdgeInsets.all(Gaps.lg),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Selecionar Cliente', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
-            ],
-          ),
-          const SizedBox(height: Gaps.sm),
-          SearchField(hint: 'Buscar cliente...', onChanged: _onSearch),
-          const SizedBox(height: Gaps.md),
-          Expanded(
-            child: FutureBuilder<List<Cliente>>(
-              future: _future,
-              builder: (context, snap) {
-                if (snap.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final list = snap.data ?? [];
-                if (list.isEmpty) {
-                  return const EmptyView(
-                    icon: Icons.person_off_rounded,
-                    title: 'Nenhum cliente encontrado',
-                    message: 'Tente outro termo de busca.',
-                  );
-                }
-                return ListView.separated(
-                  itemCount: list.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (context, i) {
-                    final c = list[i];
-                    return ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.person)),
-                      title: Text(c.nome, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(c.documento ?? c.telefone ?? ''),
-                      onTap: () => Navigator.pop(context, c),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
       ),
     );
   }

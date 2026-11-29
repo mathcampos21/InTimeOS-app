@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
 import '../storage/session_store.dart';
 import 'api_exception.dart';
+import 'server_probe.dart';
 
 /// Cliente HTTP único do app.
 ///
@@ -39,11 +40,19 @@ class ApiClient {
     return q.isEmpty ? uri : uri.replace(queryParameters: q);
   }
 
+  bool get _canSendCfAccessHeaders {
+    if (!_session.hasCfAccessToken) return false;
+    final currentUri = Uri.tryParse(baseUrl);
+    if (currentUri == null || currentUri.scheme != 'https') return false;
+    final defaultHost = Uri.tryParse(AppConfig.defaultServerUrl)?.host.toLowerCase();
+    return _session.hasCustomCfAccessCredentials || currentUri.host.toLowerCase() == defaultHost;
+  }
+
   Map<String, String> _headers({bool json = true, bool auth = true}) => {
         if (json) 'Content-Type': 'application/json',
         'Accept': 'application/json',
         'App-Version': AppConfig.appVersion,
-        if (_session.hasCfAccessToken) ...{
+        if (_canSendCfAccessHeaders) ...{
           'CF-Access-Client-Id': _session.cfAccessClientId,
           'CF-Access-Client-Secret': _session.cfAccessClientSecret,
         },
@@ -162,23 +171,7 @@ class ApiClient {
   }
 
   static bool _isCloudflareAccessResponse(http.Response res) {
-    final loc = (res.headers['location'] ?? '').toLowerCase();
-    if (loc.contains('/cdn-cgi/access/login') || loc.contains('.cloudflareaccess.com')) {
-      return true;
-    }
-    final ct = (res.headers['content-type'] ?? '').toLowerCase();
-    if (ct.contains('text/html') || res.statusCode == 403 || res.statusCode == 302) {
-      try {
-        final text = utf8.decode(res.bodyBytes, allowMalformed: true).toLowerCase();
-        if (text.contains('cloudflareaccess.com') ||
-            text.contains('/cdn-cgi/access/') ||
-            text.contains('cf-access-domain') ||
-            text.contains('cloudflare access')) {
-          return true;
-        }
-      } catch (_) {}
-    }
-    return false;
+    return ServerProbe.isCloudflareAccessResponse(res);
   }
 
   Future<http.Response> _guard(Future<http.Response> Function() request) async {

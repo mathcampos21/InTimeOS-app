@@ -1,4 +1,5 @@
 import '../../core/utils/formatters.dart';
+import 'ordem_servico.dart';
 
 class Equipamento {
   const Equipamento({
@@ -35,7 +36,7 @@ class Equipamento {
   final String? descricao;
   final DateTime? dataCadastro;
   final int totalOs;
-  final List<dynamic> ordensServicos;
+  final List<OrdemServico> ordensServicos;
 
   String get tituloCompleto {
     final partes = [equipamento];
@@ -69,7 +70,12 @@ class Equipamento {
       descricao: j['descricao']?.toString().trim(),
       dataCadastro: asDate(j['data_cadastro']?.toString()),
       totalOs: asInt(j['total_os']),
-      ordensServicos: j['ordensServicos'] is List ? (j['ordensServicos'] as List) : const [],
+      ordensServicos: (j['ordensServicos'] is List)
+          ? (j['ordensServicos'] as List)
+              .whereType<Map>()
+              .map((m) => OrdemServico.fromJson(Map<String, dynamic>.from(m)))
+              .toList()
+          : const [],
     );
   }
 

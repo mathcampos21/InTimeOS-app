@@ -38,9 +38,15 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Troca o servidor (já testado) a partir da tela de login.
+  /// Troca o servidor; se a URL mudou, invalida o cache e encerra qualquer sessão ativa do servidor anterior.
   Future<void> setServer(String serverUrl) async {
-    await _session.setBaseUrl(serverUrl);
+    final normalized = AppConfig.normalizeBaseUrl(serverUrl);
+    final previous = _session.baseUrl ?? '';
+    await _session.setBaseUrl(normalized);
+    if (previous != normalized) {
+      await _session.clearSession();
+      _loggedIn = false;
+    }
     notifyListeners();
   }
 

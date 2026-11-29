@@ -157,6 +157,7 @@ class _OsFormPageState extends State<OsFormPage> {
       observacoes: _observacoes.text.trim(),
       laudoTecnico: _laudo.text.trim(),
       garantia: _garantia.text.trim(),
+      equipamentoId: widget.equipamentoId,
     );
     final repo = context.read<OsRepository>();
     try {
